@@ -1,0 +1,105 @@
+version: '3.8'
+
+services:
+  db:
+    image: mariadb:latest
+    container_name: wordpress_db
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: rido
+      MYSQL_PASSWORD: 123
+    volumes:
+      - ./db_data:/var/lib/mysql
+    restart: unless-stopped
+    networks:
+      - internal_net
+
+  # Web CRUD port 80
+  crud:
+    build: ./crud 
+    container_name: crud_server
+    ports:
+      - "80:80"                         
+    volumes:
+      - ./html:/var/www/html
+    depends_on:
+      - db
+    restart: unless-stopped
+    networks:
+      - internal_net
+
+  # WordPress
+  wordpress:
+    image: wordpress:latest
+    container_name: wordpress_app
+    ports:
+      - "8082:80"                       # WordPress via port 8082
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: rido
+      WORDPRESS_DB_PASSWORD: 123
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - ./wordpress_data:/var/www/html
+    depends_on:
+      - db
+    restart: unless-stopped
+    networks:
+      - internal_net
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: phpmyadmin_ui
+    ports:
+      - "8080:80"
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+    depends_on:
+      - db
+    restart: unless-stopped
+    networks:
+      - internal_net
+
+  ftps:
+    image: fauria/vsftpd
+    container_name: ftp_server
+    ports:
+      - "21:21"
+      - "21000-21010:21000-21010"
+    volumes:
+      - ./ftp_data:/home/vsftpd
+      - ./certs:/etc/ssl/certs:ro
+      - ./ssl_private:/etc/ssl/private:ro
+    environment:
+      - FTP_USER=rido
+      - FTP_PASS=123
+      - PASV_ADDRESS=192.168.100.1   # ip host
+      - PASV_MIN_PORT=21000
+      - PASV_MAX_PORT=21010
+    restart: unless-stopped
+    networks:
+      - internal_net
+
+  ssh:
+    image: linuxserver/openssh-server
+    container_name: ssh_server
+    ports:
+      - "2222:2222"
+    environment:
+      - USER_NAME=rido
+      - USER_PASSWORD=123
+      - SUDO_ACCESS=true
+      - PASSWORD_ACCESS=true
+    volumes:
+      - ./ssh_keys/authorized_keys:/config/keys/authorized_keys:ro
+    restart: unless-stopped
+    networks:
+      - internal_net
+
+networks:
+  internal_net:
+    driver: bridge
